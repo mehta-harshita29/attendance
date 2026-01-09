@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mess Attendance</title>
+
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: #f4f6f8;
+    padding: 15px;
+}
+
+h1 {
+    text-align: center;
+}
+
+.controls {
+    text-align: center;
+    margin-bottom: 10px;
+}
+
+select {
+    padding: 6px;
+    margin: 5px;
+}
+
+.note {
+    text-align: center;
+    font-size: 14px;
+    color: #555;
+    margin-bottom: 10px;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    background: #fff;
+}
+
+th, td {
+    border: 1px solid #ccc;
+    padding: 6px;
+    text-align: center;
+}
+
+th {
+    background: #4CAF50;
+    color: white;
+    font-size: 13px;
+}
+
+input[type="checkbox"] {
+    transform: scale(1.2);
+}
+
+.summary {
+    margin-top: 15px;
+    padding: 15px;
+    background: white;
+    border-radius: 8px;
+    text-align: center;
+    font-weight: bold;
+}
+
+@media (max-width: 600px) {
+    th, td {
+        font-size: 12px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<h1>Monthly Mess Attendance</h1>
+
+<div class="controls">
+    Month:
+    <select id="month"></select>
+    Year:
+    <select id="year"></select>
+</div>
+
+<p class="note">
+✔ Tick <b>either</b> My Absent <b>or</b> Mess Closed <br>
+❌ Both unticked = Meal Taken (₹50)
+</p>
+
+<table>
+<thead>
+<tr>
+    <th rowspan="2">Date</th>
+    <th colspan="2">Morning</th>
+    <th colspan="2">Night</th>
+</tr>
+<tr>
+    <th>My Absent</th>
+    <th>Mess Closed</th>
+    <th>My Absent</th>
+    <th>Mess Closed</th>
+</tr>
+</thead>
+<tbody id="body"></tbody>
+</table>
+
+<div class="summary">
+Meals Taken: <span id="meals">0</span><br>
+Total Bill: ₹ <span id="bill">0</span>
+</div>
+
+<script>
+const PRICE = 50;
+const monthSel = document.getElementById("month");
+const yearSel = document.getElementById("year");
+const body = document.getElementById("body");
+const mealsSpan = document.getElementById("meals");
+const billSpan = document.getElementById("bill");
+
+/* Month & Year */
+const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+months.forEach((m,i)=>{
+    const o=document.createElement("option");
+    o.value=i; o.textContent=m;
+    monthSel.appendChild(o);
+});
+
+const currentYear = new Date().getFullYear();
+for(let y=currentYear-2;y<=currentYear+2;y++){
+    const o=document.createElement("option");
+    o.value=y; o.textContent=y;
+    yearSel.appendChild(o);
+}
+
+monthSel.value = new Date().getMonth();
+yearSel.value = currentYear;
+
+function daysInMonth(m,y){
+    return new Date(y,m+1,0).getDate();
+}
+
+function key(day, meal, type){
+    return `${yearSel.value}-${monthSel.value}-${day}-${meal}-${type}`;
+}
+
+function render(){
+    body.innerHTML="";
+    const days = daysInMonth(+monthSel.value,+yearSel.value);
+
+    for(let d=1; d<=days; d++){
+        body.innerHTML += `
+        <tr>
+            <td>${d}</td>
+
+            <td><input type="checkbox" data-meal="m" data-type="absent" data-day="${d}"></td>
+            <td><input type="checkbox" data-meal="m" data-type="closed" data-day="${d}"></td>
+
+            <td><input type="checkbox" data-meal="n" data-type="absent" data-day="${d}"></td>
+            <td><input type="checkbox" data-meal="n" data-type="closed" data-day="${d}"></td>
+        </tr>`;
+    }
+
+    load();
+    attach();
+    calculate();
+}
+
+function load(){
+    document.querySelectorAll("input[type=checkbox]").forEach(cb=>{
+        const k = key(cb.dataset.day, cb.dataset.meal, cb.dataset.type);
+        cb.checked = localStorage.getItem(k)==="true";
+    });
+}
+
+function attach(){
+    document.querySelectorAll("input[type=checkbox]").forEach(cb=>{
+        cb.addEventListener("change",()=>{
+            // enforce only one true
+            if(cb.checked){
+                document.querySelectorAll(
+                    `input[data-day="${cb.dataset.day}"][data-meal="${cb.dataset.meal}"]`
+                ).forEach(other=>{
+                    if(other!==cb){
+                        other.checked=false;
+                        localStorage.setItem(
+                            key(other.dataset.day,other.dataset.meal,other.dataset.type),
+                            false
+                        );
+                    }
+                });
+            }
+
+            localStorage.setItem(
+                key(cb.dataset.day,cb.dataset.meal,cb.dataset.type),
+                cb.checked
+            );
+            calculate();
+        });
+    });
+}
+
+function calculate(){
+    const days = daysInMonth(+monthSel.value,+yearSel.value);
+    let mealsTaken = 0;
+
+    for(let d=1; d<=days; d++){
+        ["m","n"].forEach(meal=>{
+            const absent = localStorage.getItem(key(d,meal,"absent"))==="true";
+            const closed = localStorage.getItem(key(d,meal,"closed"))==="true";
+            if(!absent && !closed){
+                mealsTaken++;
+            }
+        });
+    }
+
+    mealsSpan.textContent = mealsTaken;
+    billSpan.textContent = mealsTaken * PRICE;
+}
+
+monthSel.addEventListener("change",render);
+yearSel.addEventListener("change",render);
+
+render();
+</script>
+
+</body>
+</html>
